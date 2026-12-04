@@ -14,13 +14,24 @@
   // ---------------------------------------------------------------- data
   const tot = (a, i) => (a.dom[i] == null ? null : a.dom[i] + a.int[i] + a.off[i]);
   const sumR = (arr, i, n = 12) => { if (i - n + 1 < 0) return null; let s = 0; for (let k = i - n + 1; k <= i; k++) { if (arr[k] == null) return null; s += arr[k]; } return s; };
-  Object.values(A).forEach((a) => (a.t = M.map((_, i) => tot(a, i))));
-  const active = Object.keys(A).filter((c) => sumR(A[c].t, L) > 0);
+  // a.L = siste måned med tall (Eurostat ligger gjerne en måned eller to etter Avinor)
+  Object.values(A).forEach((a) => { a.t = M.map((_, i) => tot(a, i)); a.L = a.t.reduce((p, v, i) => (v != null ? i : p), -1); });
+  const isEu = (c) => A[c].src === "eurostat";
+  const active = Object.keys(A).filter((c) => A[c].L >= L - 3 && sumR(A[c].t, A[c].L) > 0);
+  const avinor = active.filter((c) => !isEu(c)), others = active.filter(isEu);
   const gone = Object.keys(A).filter((c) => !active.includes(c)).map((c) => ({ c, last: A[c].t.reduce((p, v, i) => (v > 0 ? i : p), -1) })).filter((g) => g.last >= 0).sort((a, b) => b.last - a.last);
-  // Summen for hele landet: bare lufthavnene som er med i dag, slik at årene kan sammenlignes
-  const ALL = { name: "Alle Avinors lufthavner", fylke: "" };
-  KEYS.concat("t").forEach((k) => (ALL[k] = M.map((_, i) => (A[active[0]][k][i] == null ? null : d3.sum(active, (c) => A[c][k][i])))));
-  A.ALL = ALL;
+  // Summene: bare lufthavnene som er med i dag, også bakover, slik at årene kan sammenlignes.
+  // ALL = Avinors lufthavner. NOR = alle med rutetrafikk (Avinor + Torp og Haugesund fra Eurostat), bare måneder alle har tall for.
+  function total(nm, codes) {
+    const o = { name: nm, fylke: "" };
+    KEYS.concat("t").forEach((k) => (o[k] = M.map((_, i) => (codes.some((c) => A[c].t[i] == null) ? null : d3.sum(codes, (c) => A[c][k][i] || 0)))));
+    ["tr", "dom_t", "int_t"].forEach((k) => { if (codes.some(isEu)) o[k] = o[k].map(() => null); });
+    o.L = o.t.reduce((p, v, i) => (v != null ? i : p), -1);
+    return o;
+  }
+  A.ALL = total("Alle Avinors lufthavner", avinor);
+  const ALL = A.ALL;
+  if (others.length) A.NOR = total("Alle lufthavner med rutetrafikk", active);
   const name = (c) => A[c].name;
   const yr = (i) => +M[i].slice(0, 4);
   const i19 = M.map((m, i) => (m.startsWith("2019") ? i : -1)).filter((i) => i >= 0);
@@ -28,14 +39,16 @@
   // nøkkeltall per lufthavn (siste 12 måneder)
   const ch = (a, b) => (a == null || !b ? null : (100 * (a - b)) / b);
   function stats(c) {
-    const a = A[c], r12 = sumR(a.t, L), p12 = sumR(a.t, L - 12);
-    const dom = sumR(a.dom, L), int = sumR(a.int, L), off = sumR(a.off, L), trf = sumR(a.dom_t, L) + sumR(a.int_t, L);
+    const a = A[c], E = a.L, r12 = sumR(a.t, E), p12 = sumR(a.t, E - 12);
+    const dom = sumR(a.dom, E), int = sumR(a.int, E), off = sumR(a.off, E);
+    const tr1 = sumR(a.dom_t, E), tr2 = sumR(a.int_t, E), trf = tr1 == null || tr2 == null ? null : tr1 + tr2;
     const t19 = i19.length === 12 ? d3.sum(i19, (i) => a.t[i]) : null;
-    return { id: c, name: a.name, fylke: a.fylke, r12, p12, yoy: ch(r12, p12), t19, v19: t19 ? (100 * r12) / t19 : null,
-      dom, int, off, intl: r12 ? (100 * int) / r12 : null, trf: r12 ? (100 * trf) / r12 : null, last: a.t[L], lastYoy: ch(a.t[L], a.t[L - 12]) };
+    return { id: c, name: a.name, fylke: a.fylke, E, src: a.src === "eurostat" ? "Eurostat" : "Avinor", r12, p12, yoy: ch(r12, p12), t19, v19: t19 ? (100 * r12) / t19 : null,
+      dom, int, off, intl: r12 ? (100 * int) / r12 : null, trf: r12 && trf != null ? (100 * trf) / r12 : null, last: a.t[E], lastYoy: ch(a.t[E], a.t[E - 12]) };
   }
   const ST = {};
-  active.concat("ALL").forEach((c) => (ST[c] = stats(c)));
+  active.concat("ALL", A.NOR ? ["NOR"] : []).forEach((c) => (ST[c] = stats(c)));
+  const thru = (c) => (ST[c] && ST[c].E < L ? ` (til og med ${mLabel(ST[c].E)})` : "");
 
   // ---------------------------------------------------------------- hendelser
   const EVENTS = [
@@ -52,8 +65,10 @@
   (function readHash() { const h = new URLSearchParams(location.hash.slice(1)); if (A[h.get("a")]) st.ap = h.get("a"); if (["vol", "yoy", "v19", "intl"].includes(h.get("m"))) st.meas = h.get("m"); })();
   const writeHash = () => history.replaceState(null, "", "#" + new URLSearchParams({ a: st.ap, m: st.meas }).toString());
   const apSel = document.getElementById("ap");
-  const byVol = active.slice().sort((a, b) => ST[b].r12 - ST[a].r12);
-  apSel.innerHTML = `<option value="ALL">${ALL.name}</option><optgroup label="Lufthavner etter størrelse">${byVol.map((c) => `<option value="${c}">${S.escapeHtml(name(c))}</option>`).join("")}</optgroup>`
+  const byVol = avinor.slice().sort((a, b) => ST[b].r12 - ST[a].r12);
+  const opt = (c) => `<option value="${c}">${S.escapeHtml(name(c))}</option>`;
+  apSel.innerHTML = opt("ALL") + (A.NOR ? opt("NOR") : "") + `<optgroup label="Avinors lufthavner etter størrelse">${byVol.map(opt).join("")}</optgroup>`
+    + (others.length ? `<optgroup label="Andre lufthavner (Eurostat)">${others.map(opt).join("")}</optgroup>` : "")
     + (gone.length ? `<optgroup label="Ikke lenger med i Avinors tall">${gone.map((g) => `<option value="${g.c}">${S.escapeHtml(name(g.c))}</option>`).join("")}</optgroup>` : "");
   apSel.value = st.ap;
   apSel.onchange = () => pick(apSel.value);
@@ -84,7 +99,7 @@
     const yv = d3.sum(ytd, (i) => a.t[i]), yp = ytdP.length === ytd.length ? d3.sum(ytdP, (i) => a.t[i]) : null;
     const d19 = sum19(a, "dom"), n19 = sum19(a, "int");
     const cards = [
-      { l: "Passasjerer siste 12 måneder", v: mio(s.r12), s: `${chg(s.yoy)} fra 12 måneder før · til og med ${mLabel(L)}` },
+      { l: "Passasjerer siste 12 måneder", v: mio(s.r12), s: `Avinors lufthavner, ${chg(s.yoy)} fra 12 måneder før${A.NOR ? ` · ${mio(ST.NOR.r12)} med ${others.map(name).join(" og ")}${thru("NOR")}` : ""}` },
       { l: `Passasjerer i ${mLabel(L)}`, v: mio(a.t[L]), s: `${chg(s.lastYoy)} fra ${S.MONTHS[mo - 1]} ${y - 1}` },
       { l: `Hittil i ${y}`, v: mio(yv), s: `${chg(ch(yv, yp))} fra samme periode i ${y - 1}` },
       { l: "Mot 2019, før pandemien", v: S.pct(s.v19, 0), s: `Innland ${S.pct((100 * s.dom) / d19, 0)} · utland ${S.pct((100 * s.int) / n19, 0)} av 2019-nivået (siste 12 måneder)` },
@@ -97,9 +112,10 @@
   function top() {
     const a = A[st.ap], s = ST[st.ap];
     const note = document.getElementById("ap-note");
-    if (st.ap === "ALL") note.textContent = `Summen av de ${active.length} lufthavnene Avinor driver i dag, også for årene før. Velg en lufthavn for å se den alene.`;
+    if (st.ap === "ALL") note.textContent = `Summen av de ${avinor.length} lufthavnene Avinor driver i dag, også for årene før. Velg en lufthavn for å se den alene.`;
+    else if (st.ap === "NOR") note.textContent = `Avinors ${avinor.length} lufthavner pluss ${others.map(name).join(" og ")}, som drives av private selskaper. Tallene for disse er fra Eurostat, som ligger litt etter Avinor, så summen går til og med ${mLabel(s.E)}. Eurostat skiller ikke ut transfer og offshore.`;
     else if (!s) { const g = gone.find((x) => x.c === st.ap); note.textContent = `${a.name} er ikke med i Avinors tall etter ${mLabel(g.last)}.`; }
-    else note.textContent = `${a.name}${a.fylke ? ` (${a.fylke})` : ""}: ${mio(s.r12)} passasjerer siste 12 måneder, ${chg(s.yoy)} fra året før. ${S.pct(s.intl, 0)} reiste til eller fra utlandet${s.trf >= 5 ? `, og ${S.pct(s.trf, 0)} byttet fly her` : ""}.`;
+    else note.textContent = `${a.name}${a.fylke ? ` (${a.fylke})` : ""}: ${mio(s.r12)} passasjerer siste 12 måneder${thru(st.ap)}, ${chg(s.yoy)} fra året før.${isEu(st.ap) ? " Lufthavnen drives ikke av Avinor, og tallene er fra Eurostat." : ""} ${S.pct(s.intl, 0)} reiste til eller fra utlandet${s.trf >= 5 ? `, og ${S.pct(s.trf, 0)} byttet fly her` : ""}.`;
     ts(); ix(); heat();
   }
   function ts() {
@@ -136,7 +152,7 @@
       }
     }
     const ol = document.getElementById("events");
-    if (st.ap === "ALL") {
+    if (st.ap === "ALL" || st.ap === "NOR") {
       const topY = (i) => y(d3.sum(parts, ([k]) => val(k, i) || 0));
       EVENTS.forEach(([i, t], k) => {
         if (i < i0) return;
@@ -206,7 +222,7 @@
   function heat() {
     const a = A[st.ap], el = document.getElementById("heat");
     const years = d3.range(yr(0), yr(L) + 1);
-    document.getElementById("hm-sub").textContent = `Passasjerer per måned. Jo ${S.isDark() ? "lysere" : "mørkere"}, jo flere. Hver farge har like mange måneder. Fargene gjelder bare ${st.ap === "ALL" ? "hele landet" : a.name}.`;
+    document.getElementById("hm-sub").textContent = `Passasjerer per måned. Jo ${S.isDark() ? "lysere" : "mørkere"}, jo flere. Hver farge har like mange måneder. Fargene gjelder bare ${st.ap === "ALL" || st.ap === "NOR" ? "summen" : a.name}.`;
     const w = Math.max(300, el.clientWidth || 500), m = { t: 22, r: 8, b: 6, l: 40 };
     const cw = (w - m.l - m.r) / 12, chh = Math.min(22, Math.max(15, cw * 0.55)), h = m.t + m.b + years.length * chh;
     el.innerHTML = "";
@@ -312,7 +328,7 @@
   // ---------------------------------------------------------------- tabell
   function table() {
     const rows = active.map((c) => ST[c]);
-    document.getElementById("tbl-sub").textContent = `Siste 12 måneder, til og med ${mLabel(L)}. Klikk på en rad for å se lufthavnen i grafene. Transfer er passasjerer som bytter fly.`;
+    document.getElementById("tbl-sub").textContent = `Siste 12 måneder, til og med ${mLabel(L)}${others.length ? ` (${others.map(name).join(" og ")}: til og med ${mLabel(d3.min(others, (c) => ST[c].E))}, fra Eurostat)` : ""}. Klikk på en rad for å se lufthavnen i grafene. Transfer er passasjerer som bytter fly.`;
     S.sortableTable(document.getElementById("table"), [
       { key: "name", label: "Lufthavn", text: true },
       { key: "fylke", label: "Fylke", text: true },
@@ -324,19 +340,20 @@
       { key: "off", label: "Offshore", fmt: (v) => (v ? S.int(v) : "–") },
       { key: "intl", label: "Andel utland", fmt: (v) => S.pct(v, 0) },
       { key: "trf", label: "Andel transfer", fmt: (v) => S.pct(v, 0) },
+      { key: "src", label: "Kilde", text: true },
     ], rows, { sortKey: "r12", dir: -1, onRow: (c) => pick(c, true) });
     document.getElementById("csv").onclick = () => {
-      const head = ["Måned", "IATA", "Lufthavn", "Fylke", "Innland", "Utland", "Offshore", "Terminalpassasjerer", "Transfer innland", "Transfer utland", "Transitt"];
+      const head = ["Måned", "IATA", "Lufthavn", "Fylke", "Kilde", "Innland", "Utland", "Offshore", "Passasjerer", "Transfer innland", "Transfer utland", "Transitt"];
       const out = [head];
-      Object.keys(A).filter((c) => c !== "ALL").sort().forEach((c) => M.forEach((m, i) => { const a = A[c]; if (a.t[i]) out.push([m, c, a.name, a.fylke, a.dom[i], a.int[i], a.off[i], a.t[i], a.dom_t[i], a.int_t[i], a.tr[i]]); }));
-      S.downloadCsv("avinor-passasjerer.csv", out);
+      Object.keys(A).filter((c) => c !== "ALL" && c !== "NOR").sort().forEach((c) => M.forEach((m, i) => { const a = A[c]; if (a.t[i]) out.push([m, c, a.name, a.fylke, isEu(c) ? "Eurostat" : "Avinor", a.dom[i], a.int[i], a.off[i], a.t[i], a.dom_t[i], a.int_t[i], a.tr[i]]); }));
+      S.downloadCsv("flypassasjerer.csv", out);
     };
   }
 
   // ---------------------------------------------------------------- tekst om lufthavner som er borte
-  if (gone.length) {
-    document.getElementById("which").textContent = `Avinor driver ${active.length} lufthavner i dag. Summen for hele landet er bare disse, også for årene før, slik at årene kan sammenlignes. Disse lufthavnene er lagt ned eller ikke lenger med i Avinors tall, og er derfor ikke med i summen, men de kan velges i listen over: ${gone.map((g) => `${A[g.c].name} (til ${mShort(g.last)})`).join(", ")}.`;
-  }
+  document.getElementById("which").textContent = `Avinor driver ${avinor.length} lufthavner i dag. Summen for Avinor er bare disse, også for årene før, slik at årene kan sammenlignes.`
+    + (others.length ? ` ${others.map(name).join(" og ")} drives av private selskaper. Tallene for dem er fra Eurostat, og de er med i summen for alle lufthavner med rutetrafikk.` : "")
+    + (gone.length ? ` Disse lufthavnene er lagt ned eller ikke lenger med i tallene, men kan velges i listen over: ${gone.map((g) => `${A[g.c].name} (til ${mShort(g.last)})`).join(", ")}.` : "");
 
   document.getElementById("updated").textContent = `Tall til og med ${mLabel(L)} · hentet ${d.updated}`;
   kpis(); top(); rank(); fmap(); table();

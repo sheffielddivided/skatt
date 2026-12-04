@@ -326,7 +326,7 @@
           <span class="eyebrow">Studie 25 · Samferdsel</span>
           <h3 class="display">Flytrafikken</h3>
           <p>Passasjerer på alle Avinors lufthavner måned for måned siden 2015: innland og utland, koronafallet og veien tilbake, sesongene og utviklingen på hver lufthavn. Oppdateres hver måned.</p>
-          <div class="meta"><span class="pill">Avinor</span><span class="go">Utforsk →</span></div>
+          <div class="meta"><span class="pill">Avinor</span><span class="pill">Eurostat</span><span class="go">Utforsk →</span></div>
         </div>
       </a>
       <div class="card study soon">
@@ -785,7 +785,7 @@
       const el = document.getElementById("thumb-fly");
       el.innerHTML = "";
       const w = 400, h = 230, m = { l: 30, r: 16, t: 30, b: 20 }, M = fl.months, A = Object.values(fl.airports);
-      const act = A.filter((a) => a.dom.slice(-12).some((v) => v > 0));
+      const act = A.filter((a) => a.src !== "eurostat" && a.dom.slice(-12).some((v) => v > 0));
       const tot = (k) => M.map((_, i) => d3.sum(act, (a) => a[k][i] || 0));
       const dom = tot("dom"), int = tot("int");
       const x = d3.scaleLinear([0, M.length - 1], [m.l, w - m.r]), y = d3.scaleLinear([0, d3.max(dom, (v, i) => v + int[i]) * 1.05], [h - m.b, m.t]);

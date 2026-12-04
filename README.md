@@ -24,7 +24,7 @@ Statisk nettsted for GitHub Pages – ingen byggesteg.
 | `brann.html` | **Boligbranner i kommunene** – boligbranner per innbygger 2015–i dag sammenholdt med boligpris, flytting, befolkningsendring, alder og piper. Samme motor som `profil.html` | SSB (KOSTRA, 06035, 06913) |
 | `sykefravaer.html` | **Sykefraværet i kommunene** – legemeldt sykefravær 2015–i dag per kommune, etter kjønn og alder, justert for alder og kjønn, og sammenheng med uføretrygd, utdanning og inntekt | FHI (grunnlag fra SSB) |
 | `sokkel.html` | **Hva kom opp av havet?** – produksjonen på norsk sokkel felt for felt siden 1971 som rullefortelling, 3D-kart der hvert felt er en topp like høy som produksjonen (three.js), gjenstående reserver og tabell over alle felt | Sokkeldirektoratet (FactPages) |
-| `fly.html` | **Flytrafikken** – passasjerer på Avinors lufthavner måned for måned siden 2015, innland, utland og offshore, nivået mot 2019, sesongmønster per lufthavn, kart og rangering av alle lufthavner | Avinor |
+| `fly.html` | **Flytrafikken** – passasjerer på Avinors lufthavner måned for måned siden 2015, innland, utland og offshore, nivået mot 2019, sesongmønster per lufthavn, kart og rangering av alle lufthavner, pluss Torp og Haugesund | Avinor, Eurostat |
 | `petroleum.html` | **Petroleumsskatten** – ordinær skatt + særskatt over tid, andel av upersonlige skattytere og av all skatt, løpende/faste kroner | SSB 07391, 03014 |
 | `eiendomsskatt.html` | **Eiendomsskatten** – inntekter fra bolig, fritid, kraft og næring siden 2007, ordninger, satser og enebolig-eksempel per kommune | SSB 14674, 14155 |
 | `naering.html` | **Næringslivet** – sysselsatte etter næring per kommune 2008–, spesialisering, pendling og sammenheng med skatt | SSB 13470 |
@@ -61,7 +61,7 @@ python3 scripts/build_inflasjon.py    # Inflasjon i verden (Verdensbanken, BIS, 
 python3 scripts/build_vind.py         # Vindkraft i Europa (Ember, Eurostat, Verdensbanken, NVE, SSB)
 python3 scripts/build_sokkel.py       # Produksjonen på norsk sokkel (Sokkeldirektoratet)
 python3 scripts/build_elnino.py       # El Niño (NOAA, NASA GISS, ERA5 via OWID)
-python3 scripts/build_fly.py          # Flytrafikken (Avinor, ett regneark per måned)
+python3 scripts/build_fly.py          # Flytrafikken (Avinor, ett regneark per måned; Torp og Haugesund fra Eurostat)
 ```
 
 Skriptene kjøres i denne rekkefølgen fordi de senere bruker filene fra de første.

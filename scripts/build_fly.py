@@ -8,6 +8,10 @@ Kilde:
   (ikke «hittil i år»). Filene har hatt to oppsett: norske overskrifter 2015–2019 og
   engelske 2020–. Begge leses ut fra overskriftene.
   Koordinater for lufthavnene er hentet fra OurAirports (public domain) og ligger i skriptet.
+Eurostat avia_paoa (passasjerer per lufthavn og måned, rapportert fra Norge):
+  Lufthavner Avinor ikke driver, men som har rutetrafikk i dag: Sandefjord Torp og Haugesund.
+  For disse brukes Eurostat for hele perioden (også årene Avinor hadde dem med), så hver
+  lufthavn har én kilde. Eurostat ligger gjerne en måned eller to etter Avinor.
 
 Skriver data/fly.json. Bruker bare Python-standardbiblioteket (xlsx leses med zipfile).
 Nedlastede filer mellomlagres i scripts/.cache/avinor (slettes ikke automatisk), så en ny kjøring
@@ -32,6 +36,9 @@ DATA = os.path.join(ROOT, "data")
 CACHE = os.path.join(ROOT, "scripts", ".cache", "avinor")
 PAGE = "https://om.avinor.no/om-oss/trafikkstatistikk/"
 UA = {"User-Agent": "norge-asa-visualisering/1.0"}
+EUROSTAT = "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/avia_paoa"
+# IATA → ICAO for lufthavnene som hentes fra Eurostat
+EUROSTAT_AIRPORTS = {"TRF": "ENTO", "HAU": "ENHD"}
 
 MND = {m: i + 1 for i, m in enumerate(
     ["januar", "februar", "mars", "april", "mai", "juni", "juli", "august", "september", "oktober", "november", "desember"])}
@@ -290,6 +297,57 @@ def parse_month(data):
     return out, sheet
 
 
+# ---------------------------------------------------------------- Eurostat (lufthavner utenfor Avinor)
+def eurostat_airport(icao, since):
+    """{'YYYY-MM': (innland, utland)} for alle passasjerer (rute + charter)."""
+    q = urllib.parse.urlencode([("format", "JSON"), ("lang", "EN"), ("freq", "M"), ("unit", "PAS"), ("tra_meas", "PAS_CRD"),
+                                ("schedule", "TOTAL"), ("tra_cov", "TOTAL"), ("tra_cov", "NAT"),
+                                ("rep_airp", "NO_" + icao), ("sinceTimePeriod", since)])
+    d = json.loads(get(EUROSTAT + "?" + q))
+    ids, size = d["id"], d["size"]
+    inv = {i: {v: k for k, v in d["dimension"][i]["category"]["index"].items()} for i in ids}
+    vals = {}
+    for k, v in d["value"].items():
+        k, pos = int(k), {}
+        for i, n in zip(reversed(ids), reversed(size)):
+            pos[i] = inv[i][k % n]
+            k //= n
+        vals.setdefault(pos["time"], {})[pos["tra_cov"]] = v
+    out = {}
+    for t, r in vals.items():
+        if "TOTAL" in r:
+            nat = r.get("NAT", 0) or 0
+            out[t] = (nat, max(0, r["TOTAL"] - nat))
+    return out
+
+
+def add_eurostat(ap, months, old):
+    for iata, icao in EUROSTAT_AIRPORTS.items():
+        try:
+            ser = eurostat_airport(icao, months[0])
+        except Exception as e:  # noqa: BLE001
+            if old and iata in old.get("airports", {}) and old["airports"][iata].get("src") == "eurostat":
+                print(f"  Eurostat feilet for {iata} ({e}) – bruker forrige tall", file=sys.stderr)
+                prev = old["airports"][iata]
+                pm = old["months"]
+                ser = {m: (prev["dom"][i], prev["int"][i]) for i, m in enumerate(pm) if prev["dom"][i] is not None}
+            else:
+                print(f"  Eurostat feilet for {iata} ({e}) – hopper over", file=sys.stderr)
+                continue
+        if not ser:
+            continue
+        name, fylke, lat, lon = AIRPORTS[iata]
+        rec = {"name": name, "fylke": fylke, "lat": lat, "lon": lon, "src": "eurostat"}
+        rec["dom"] = [round(ser[m][0]) if m in ser else None for m in months]
+        rec["int"] = [round(ser[m][1]) if m in ser else None for m in months]
+        rec["off"] = [0 if m in ser else None for m in months]
+        for k in ("tr", "dom_t", "int_t"):
+            rec[k] = [None] * len(months)
+        last = max(ser)
+        print(f"  {name} fra Eurostat: {min(ser)}–{last}")
+        ap[iata] = rec
+
+
 # ---------------------------------------------------------------- bygg
 def main():
     links = month_links()
@@ -335,6 +393,14 @@ def main():
             continue
         name, fylke, lat, lon = AIRPORTS.get(c, (c, "", None, None))
         ap[c] = {"name": name, "fylke": fylke, "lat": lat, "lon": lon, **rec}
+    old = None
+    try:
+        with open(os.path.join(DATA, "fly.json"), encoding="utf-8") as f:
+            old = json.load(f)
+    except (OSError, ValueError):
+        pass
+    mlist = [f"{y}-{m:02d}" for (y, m) in series]
+    add_eurostat(ap, mlist, old)
     out = {
         "updated": time.strftime("%Y-%m-%d"),
         "start": f"{y0}-{m0:02d}",
@@ -342,6 +408,7 @@ def main():
         "missing": missing,
         "airports": ap,
         "source": PAGE,
+        "eurostat": EUROSTAT,
     }
     os.makedirs(DATA, exist_ok=True)
     with open(os.path.join(DATA, "fly.json"), "w", encoding="utf-8") as f:
