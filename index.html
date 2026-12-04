@@ -100,7 +100,7 @@
     <div class="section-head">
       <h2 class="display">Studier</h2>
       <div class="filters" id="filters" role="group" aria-label="Filtrer etter tema">
-        <button data-g="" aria-pressed="true">Alle</button><button data-g="skatt" aria-pressed="false">Skatt</button><button data-g="pengebruk" aria-pressed="false">Pengebruk</button><button data-g="kommuner" aria-pressed="false">Kommuner</button><button data-g="befolkning" aria-pressed="false">Befolkning</button><button data-g="internasjonalt" aria-pressed="false">Internasjonalt</button>
+        <button data-g="" aria-pressed="true">Alle</button><button data-g="skatt" aria-pressed="false">Skatt</button><button data-g="pengebruk" aria-pressed="false">Pengebruk</button><button data-g="kommuner" aria-pressed="false">Kommuner</button><button data-g="befolkning" aria-pressed="false">Befolkning</button><button data-g="samferdsel" aria-pressed="false">Samferdsel</button><button data-g="internasjonalt" aria-pressed="false">Internasjonalt</button>
       </div>
     </div>
     <section class="studies">
@@ -318,6 +318,15 @@
           <h3 class="display">El Niño</h3>
           <p>Hva er El Niño, og hvorfor oppstår det? Se alle El Niño- og La Niña-episoder siden 1950, dagens episode, effekten på global temperatur og hva El Niño betyr for været i Europa og Norge.</p>
           <div class="meta"><span class="pill">NOAA</span><span class="pill">NASA</span><span class="pill">ERA5</span><span class="go">Utforsk →</span></div>
+        </div>
+      </a>
+      <a class="card study" data-g="samferdsel" href="fly.html">
+        <div class="thumb" id="thumb-fly" aria-hidden="true"></div>
+        <div class="body">
+          <span class="eyebrow">Studie 25 · Samferdsel</span>
+          <h3 class="display">Flytrafikken</h3>
+          <p>Passasjerer på alle Avinors lufthavner måned for måned siden 2015: innland og utland, koronafallet og veien tilbake, sesongene og utviklingen på hver lufthavn. Oppdateres hver måned.</p>
+          <div class="meta"><span class="pill">Avinor</span><span class="pill">Eurostat</span><span class="go">Utforsk →</span></div>
         </div>
       </a>
       <div class="card study soon">
@@ -771,8 +780,22 @@
       const bw = (w - m.l - m.r) / O.length + 0.3;
       O.forEach((v, i) => svg.append("rect").attr("x", x(i)).attr("width", bw).attr("y", y(Math.max(0, v))).attr("height", Math.abs(y(v) - y(0))).attr("fill", v >= 0.5 ? "var(--series-2)" : v <= -0.5 ? "var(--series-1)" : "var(--neutral-mark)"));
     }
-    drawMap(); drawPetro(); drawFormue(); drawProfil(); drawAlder(); drawBef(); drawUl(); drawEi(); drawNa(); drawUtg(); drawOlje(); drawEu(); drawHv(); drawKh(); drawRs(); drawHa(); drawEl(); drawBo(); drawBr(); drawSf(); drawIn(); drawVi(); drawSokkel(); drawEn();
-    S.onThemeChange(() => { drawMap(); drawPetro(); drawFormue(); drawProfil(); drawAlder(); drawBef(); drawUl(); drawEi(); drawNa(); drawUtg(); drawOlje(); drawEu(); drawHv(); drawKh(); drawRs(); drawHa(); drawEl(); drawBo(); drawBr(); drawSf(); drawIn(); drawVi(); drawSokkel(); drawEn(); });
+    const fl = await fetch("data/fly.json").then((r) => r.json());
+    function drawFly() {
+      const el = document.getElementById("thumb-fly");
+      el.innerHTML = "";
+      const w = 400, h = 230, m = { l: 30, r: 16, t: 30, b: 20 }, M = fl.months, A = Object.values(fl.airports);
+      const act = A.filter((a) => a.src !== "eurostat" && a.dom.slice(-12).some((v) => v > 0));
+      const tot = (k) => M.map((_, i) => d3.sum(act, (a) => a[k][i] || 0));
+      const dom = tot("dom"), int = tot("int");
+      const x = d3.scaleLinear([0, M.length - 1], [m.l, w - m.r]), y = d3.scaleLinear([0, d3.max(dom, (v, i) => v + int[i]) * 1.05], [h - m.b, m.t]);
+      const svg = d3.select(el).append("svg").attr("viewBox", `0 0 ${w} ${h}`);
+      svg.append("text").attr("x", 24).attr("y", 18).attr("fill", "var(--text-3)").attr("font-size", 12).text(`Flypassasjerer per måned, innland (blått) og utland, ${M[0].slice(0, 4)}–${M[M.length - 1].slice(0, 4)}`);
+      svg.append("path").attr("fill", "var(--series-2)").attr("d", d3.area().x((_, i) => x(i)).y0((_, i) => y(dom[i])).y1((_, i) => y(dom[i] + int[i]))(M));
+      svg.append("path").attr("fill", "var(--series-1)").attr("d", d3.area().x((_, i) => x(i)).y0(y(0)).y1((_, i) => y(dom[i]))(M));
+    }
+    drawMap(); drawPetro(); drawFormue(); drawProfil(); drawAlder(); drawBef(); drawUl(); drawEi(); drawNa(); drawUtg(); drawOlje(); drawEu(); drawHv(); drawKh(); drawRs(); drawHa(); drawEl(); drawBo(); drawBr(); drawSf(); drawIn(); drawVi(); drawSokkel(); drawEn(); drawFly();
+    S.onThemeChange(() => { drawMap(); drawPetro(); drawFormue(); drawProfil(); drawAlder(); drawBef(); drawUl(); drawEi(); drawNa(); drawUtg(); drawOlje(); drawEu(); drawHv(); drawKh(); drawRs(); drawHa(); drawEl(); drawBo(); drawBr(); drawSf(); drawIn(); drawVi(); drawSokkel(); drawEn(); drawFly(); });
   })();
   </script>
 </body>

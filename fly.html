@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="nb">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Flytrafikken · Norge ASA</title>
+  <meta name="description" content="Passasjerer på Avinors lufthavner måned for måned siden 2015: innland og utland, koronafallet og veien tilbake, sesongmønstre og utviklingen på hver lufthavn.">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/style.css">
+  <link rel="stylesheet" href="assets/studie.css">
+  <style>
+    .section-title { margin: 56px 0 6px; font-size: 28px; }
+    .section-lead { margin: 0 0 4px; color: var(--text-2); max-width: 75ch; }
+    .controls { display: flex; flex-wrap: wrap; gap: 14px 22px; align-items: flex-end; }
+    .controls #ap { width: 300px; }
+    .kgrid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 20px; margin-top: 20px; }
+    .kgrid > .card, .grid2 > .card { margin-top: 0; }
+    .fmap svg { display: block; }
+    .fmap path.land { fill: var(--map-empty); stroke: var(--map-stroke); stroke-width: .6; }
+    .fmap circle.b { stroke: var(--surface); stroke-width: 1; cursor: pointer; }
+    .fmap circle.b.sel { stroke: var(--text); stroke-width: 2.2; }
+    .fmap text.lab { fill: var(--text-2); font-size: 11.5px; font-weight: 600; paint-order: stroke; stroke: var(--surface); stroke-width: 3px; pointer-events: none; }
+    .fmap .inset { fill: none; stroke: var(--border-strong); stroke-dasharray: 3 3; }
+    .fmap .lg text { fill: var(--text-2); font-size: 11.5px; }
+    .rank { max-height: 640px; overflow: auto; }
+    .rank .r { display: grid; grid-template-columns: 26px minmax(0, 1fr) 110px 70px; gap: 8px; align-items: center; padding: 4px 6px; border-radius: 6px; font-size: 13px; cursor: pointer; }
+    .rank .r:hover { background: var(--surface-2); }
+    .rank .r.pick { background: var(--surface-2); font-weight: 650; }
+    .rank .r .i { color: var(--text-3); font-size: 11.5px; }
+    .rank .r .bw { position: relative; height: 8px; }
+    .rank .r .b { position: absolute; top: 0; height: 8px; border-radius: 3px; }
+    .rank .r .bw.div::before { content: ""; position: absolute; left: 50%; top: -3px; bottom: -3px; border-left: 1px solid var(--border-strong); }
+    .rank .r .v { text-align: right; font-variant-numeric: tabular-nums; }
+    .heat rect.c { shape-rendering: crispEdges; }
+    .heat text { fill: var(--text-2); font-size: 11.5px; }
+    .events { list-style: none; padding: 0; margin: 14px 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 8px 22px; font-size: 13.5px; }
+    .events li { display: grid; grid-template-columns: 24px 70px 1fr; gap: 6px; align-items: baseline; color: var(--text-2); }
+    .events .n { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--text); color: var(--surface); font-size: 11px; font-weight: 700; }
+    .events b { color: var(--text); font-variant-numeric: tabular-nums; font-weight: 600; }
+    .ev { cursor: help; }
+    .note { font-size: 12.5px; color: var(--text-3); margin: 8px 0 0; }
+    @media (max-width: 1100px) { .kgrid { grid-template-columns: 1fr; } }
+    @media (max-width: 720px) { .controls .field, .controls #ap { width: 100%; } .rank .r { grid-template-columns: 22px minmax(0, 1fr) 70px 62px; } }
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+  <script src="assets/common.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="./">
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 16 16"><rect x="1" y="9" width="3" height="6" rx="1"/><rect x="6.5" y="5" width="3" height="10" rx="1"/><rect x="12" y="1" width="3" height="14" rx="1"/></svg></span>
+        <span class="brand-text">Norge ASA</span>
+      </a>
+      <nav class="nav" aria-label="Studier"></nav>
+      <span class="spacer"></span>
+      <button class="icon-btn" id="theme-toggle" aria-label="Bytt mellom lyst og mørkt tema" title="Bytt tema">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="page-head">
+      <div>
+        <span class="eyebrow">Studie 25</span>
+        <h1 class="display">Flytrafikken</h1>
+        <p class="muted">Hvor mange reiser med fly i Norge, og er vi tilbake på nivået fra før koronapandemien? Her ser du passasjerene på Avinors lufthavner måned for måned siden 2015, innland og utland, sesongene og utviklingen på hver av de 43 lufthavnene, pluss Sandefjord Torp og Haugesund. Tallene oppdateres hver måned.</p>
+      </div>
+    </div>
+
+    <section class="kpis" id="kpis" aria-live="polite"></section>
+
+    <section class="card panel">
+      <div class="controls">
+        <div class="field"><label for="ap">Lufthavn</label><select id="ap" class="select"></select></div>
+        <div class="field"><label>Vis</label>
+          <div class="seg" role="group" aria-label="Måned eller siste 12 måneder" id="mode">
+            <button data-v="m" aria-pressed="true">Per måned</button>
+            <button data-v="r12" aria-pressed="false">Siste 12 måneder</button>
+          </div>
+        </div>
+      </div>
+      <p class="note" id="ap-note"></p>
+    </section>
+
+    <section class="card panel">
+      <div class="panel-head"><div><h2 id="ts-title"></h2><p id="ts-sub"></p></div></div>
+      <div class="legend" id="ts-legend"></div>
+      <div class="chart" id="ts"></div>
+      <ol class="events" id="events"></ol>
+    </section>
+
+    <section class="grid2">
+      <div class="card panel">
+        <div class="panel-head"><div><h2 id="ix-title">Innland og utland mot 2019</h2><p>Passasjerer siste 12 måneder som prosent av 2019, året før pandemien. 100 betyr samme nivå som i 2019.</p></div></div>
+        <div class="legend" id="ix-legend"></div>
+        <div class="chart" id="ix"></div>
+      </div>
+      <div class="card panel">
+        <div class="panel-head"><div><h2 id="hm-title">Sesongene</h2><p id="hm-sub"></p></div></div>
+        <div class="chart heat" id="heat"></div>
+      </div>
+    </section>
+
+    <h2 class="display section-title">Lufthavn for lufthavn</h2>
+    <p class="section-lead">Oslo lufthavn har over halvparten av alle passasjerene. Men utviklingen er svært ulik fra lufthavn til lufthavn. Sirklene er like store som antall passasjerer de siste 12 månedene. Klikk på en lufthavn for å se den i grafene over.</p>
+    <section class="card panel">
+      <div class="controls">
+        <div class="field"><label>Mål</label>
+          <div class="seg" role="group" aria-label="Mål i kartet" id="meas">
+            <button data-v="vol" aria-pressed="false">Passasjerer</button>
+            <button data-v="yoy" aria-pressed="true">Endring fra året før</button>
+            <button data-v="v19" aria-pressed="false">Mot 2019</button>
+            <button data-v="intl" aria-pressed="false">Andel utland</button>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="kgrid">
+      <div class="card panel"><div class="panel-head"><div><h2 id="m-title"></h2><p id="m-sub"></p></div></div><div class="chart fmap" id="map"></div></div>
+      <div class="card panel"><div class="panel-head"><div><h2>Rangering</h2><p id="r-sub"></p></div></div><div class="rank" id="rank"></div></div>
+    </section>
+
+    <section class="card panel">
+      <div class="panel-head">
+        <div><h2>Alle lufthavner</h2><p id="tbl-sub"></p></div>
+        <button class="btn" id="csv"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg>Last ned CSV</button>
+      </div>
+      <div id="table"></div>
+    </section>
+
+    <section class="story">
+      <div><h3>Hva telles?</h3><p>Tallene er terminalpassasjerer: alle som reiser fra eller kommer til en lufthavn, med spedbarn. En reise fra Bergen til Oslo telles derfor både i Bergen og i Oslo. Den som bytter fly, telles som transfer både når de lander og når de tar av igjen. Transittpassasjerer som blir sittende i flyet, er ikke med. Helikoptertrafikk til sokkelen er med som offshore.</p></div>
+      <div><h3>Hvilke lufthavner?</h3><p id="which">Avinor driver 43 statlige lufthavner. Private lufthavner som Sandefjord Torp er ikke med. Summen for hele landet er bare lufthavnene Avinor driver i dag, slik at årene kan sammenlignes.</p></div>
+      <div><h3>Kilde</h3><p>Avinor, <a href="https://om.avinor.no/om-oss/trafikkstatistikk/">trafikkstatistikk</a> (ett regneark per måned siden 2015). Sandefjord Torp og Haugesund: Eurostat, <a href="https://ec.europa.eu/eurostat/databrowser/view/avia_paoa/default/table">avia_paoa</a> (rapportert fra Norge). Eurostat teller passasjerer på samme måte, men skiller ikke ut transfer og offshore. Vi bruker tallene slik de ble lagt ut for hver måned. Avinor retter av og til tall i ettertid, så summene kan avvike litt fra Avinors årsstatistikk. Koordinater: OurAirports. Kart: Kartverket.</p></div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container">
+      <span>Kilde: Avinor og Eurostat · Kart: Kartverket</span>
+      <span id="updated"></span>
+    </div>
+  </footer>
+  <script src="assets/fly.js"></script>
+</body>
+</html>
