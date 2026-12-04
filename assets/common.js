@@ -51,6 +51,9 @@
       ["alder.html", "Aldersbølgen", "Befolkningspyramider 1986–i dag"],
       ["befolkning.html", "Befolkningsutviklingen", "Fødsler, innvandring og flytting"],
     ] },
+    { group: "Samferdsel", items: [
+      ["fly.html", "Flytrafikken", "Passasjerer på Avinors lufthavner hver måned"],
+    ] },
     { group: "Internasjonalt", items: [
       ["europa.html", "Norge i Europa", "Norge sammenlignet med 29 land"],
       ["hverdag.html", "Leger, lærere og våpen", "Hverdagen i Europa – fra leger til biler"],
