@@ -67,7 +67,7 @@ python3 scripts/build_fly.py          # Flytrafikken (Avinor, ett regneark per m
 Skriptene kjøres i denne rekkefølgen fordi de senere bruker filene fra de første.
 Felles kode for SSB-/FHI-uthenting og harmonisering av kommunekoder ligger i `scripts/ssblib.py`.
 
-GitHub Actions-arbeidsflyten `.github/workflows/oppdater-data.yml` kjører alle skriptene over hver mandag på `main` og committer nye tall. Den kan også startes for hånd under Actions → «Run workflow».
+GitHub Actions-arbeidsflyten `.github/workflows/oppdater-data.yml` kjører alle skriptene over hver mandag på `main` og committer nye tall. Feiler ett skript, kjøres resten likevel: data fra skriptene som lykkes committes, den feilende kilden beholder forrige versjon, og jobben markeres som feilet med navn på skriptet. Den kan også startes for hånd under Actions → «Run workflow».
 
 * Årstall er akkumulerte tall per desember. Inneværende år vises som «hittil i år», og endring sammenlignes med samme periode året før.
 * Alle år er harmonisert til dagens kommuneinndeling (357 kommuner, 15 fylker) ved hjelp av SSBs endringskatalog (Klass 131).
@@ -90,7 +90,7 @@ Kartgrunnlaget `data/norge-2024.topo.json` er forenklet fra Kartverkets kommuneg
 1. Lag en ny HTML-side med samme topplinje (kopier fra en eksisterende side), og eget skript i `assets/<navn>.js`.
 2. Legg siden til i riktig temagruppe i listen `MENU` i `assets/common.js`. Menyen (også mobilmenyen) bygges automatisk derfra.
 3. Lag et eget byggeskript `scripts/build_<navn>.py` som skriver `data/<navn>.json` (bruk gjerne `scripts/ssblib.py` for SSB/FHI og kommunekoder).
-4. Legg skriptet til i `.github/workflows/oppdater-data.yml` og i listen under «Data» over, så dataene oppdateres hver uke.
+4. Legg skriptnavnet (uten `.py`) til i `skript`-listen i `.github/workflows/oppdater-data.yml` og i listen under «Data» over, så dataene oppdateres hver uke.
 5. Legg til et kort i `index.html`, og en rad i tabellen under «Studier» over.
 
 Felles stil ligger i `assets/style.css`, felles hjelpefunksjoner (tallformat, tooltip, tabell, CSV, tema) i `assets/common.js`.

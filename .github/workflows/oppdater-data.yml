@@ -17,37 +17,64 @@ jobs:
         with:
           python-version: "3.12"
       - name: Hent data
+        id: hent
+        # Én kilde som er nede skal ikke stoppe resten: hvert skript kjøres uansett.
+        # Data fra skript som lykkes legges i git-indeksen; halvskrevne filer fra
+        # skript som feiler rulles tilbake til forrige gode versjon.
         run: |
-          python scripts/build_data.py
-          python scripts/build_demografi.py
-          python scripts/build_profil.py
-          python scripts/build_befolkning.py
-          python scripts/build_ulikhet.py
-          python scripts/build_eiendom.py
-          python scripts/build_naering.py
-          python scripts/build_offentlig.py
-          python scripts/build_europa.py
-          python scripts/build_hverdag.py
-          python scripts/build_kommunehverdag.py
-          python scripts/build_brann.py
-          python scripts/build_sykefravaer.py
-          python scripts/build_rettsstat.py
-          python scripts/build_handel.py
-          python scripts/build_elbil.py
-          python scripts/build_bolig.py
-          python scripts/build_inflasjon.py
-          python scripts/build_vind.py
-          python scripts/build_sokkel.py
-          python scripts/build_elnino.py
-          python scripts/build_fly.py
+          skript=(
+            build_data
+            build_demografi
+            build_profil
+            build_befolkning
+            build_ulikhet
+            build_eiendom
+            build_naering
+            build_offentlig
+            build_europa
+            build_hverdag
+            build_kommunehverdag
+            build_brann
+            build_sykefravaer
+            build_rettsstat
+            build_handel
+            build_elbil
+            build_bolig
+            build_inflasjon
+            build_vind
+            build_sokkel
+            build_elnino
+            build_fly
+          )
+          feilet=()
+          for s in "${skript[@]}"; do
+            echo "::group::$s"
+            if python "scripts/$s.py"; then
+              git add data
+              echo "::endgroup::"
+            else
+              git checkout -- data
+              git clean -fdq -- data
+              feilet+=("$s")
+              echo "::endgroup::"
+              echo "::warning::$s feilet, beholder forrige versjon av dataene"
+            fi
+          done
+          echo "feilet=${feilet[*]}" >> "$GITHUB_OUTPUT"
       - name: Commit hvis endret
         run: |
-          if git diff --quiet -- data; then
+          if git diff --cached --quiet -- data; then
             echo "Ingen endringer i data."
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898333+github-actions[bot]@users.noreply.github.com"
-          git add data
           git commit -m "Oppdater data fra SSB"
           git push
+      - name: Marker jobben som feilet hvis noen skript feilet
+        if: ${{ !cancelled() && steps.hent.outputs.feilet != '' }}
+        env:
+          FEILET: ${{ steps.hent.outputs.feilet }}
+        run: |
+          echo "::error::Disse skriptene feilet: $FEILET"
+          exit 1
